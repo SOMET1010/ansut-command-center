@@ -1,0 +1,58 @@
+# ANSUT Command Center quality gate — Azure DevOps est le seul moteur CI (règle ANSUT,
+# modèle : mission-maestro/azure-pipelines.yml, pipeline n° 44 maestro-quality).
+# GitHub sert uniquement à héberger le code.
+#
+# Installation depuis package-lock.json : le bun.lock généré par Lovable pointe vers le
+# registre npm privé de Lovable (pkg.dev), inaccessible depuis Azure.
+# Chaque étape de contrôle tourne même si la précédente échoue, pour voir l'état complet.
+trigger:
+  branches:
+    include:
+      - main
+pr:
+  branches:
+    include:
+      - main
+
+name: ansut-command-center-quality-$(Date:yyyyMMdd)$(Rev:.r)
+
+pool:
+  vmImage: ubuntu-22.04
+
+variables:
+  CI: 'true'
+
+jobs:
+  - job: quality
+    displayName: 'Routes, TypeScript, lint, tests, build'
+    timeoutInMinutes: 20
+    steps:
+      - checkout: self
+        clean: true
+
+      - task: NodeTool@0
+        displayName: 'Node.js 22'
+        inputs:
+          versionSpec: '22.x'
+
+      - bash: npm ci --no-audit --no-fund
+        displayName: 'Install locked dependencies'
+
+      - bash: npm run check:routes
+        displayName: 'Route consistency'
+
+      - bash: npx tsc --noEmit
+        displayName: 'TypeScript'
+        condition: succeededOrFailed()
+
+      - bash: npm run lint
+        displayName: 'ESLint'
+        condition: succeededOrFailed()
+
+      - bash: npm test
+        displayName: 'Unit tests (RLS integration auto-skips without service key)'
+        condition: succeededOrFailed()
+
+      - bash: npm run build
+        displayName: 'Production build'
+        condition: succeededOrFailed()
